@@ -61,7 +61,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$EngineVersion = '1.6.5'
+$EngineVersion = '1.6.6'
 
 $GaiaTzOverride = @{}; $VyosTzOverride = @{}; $TzOverrideNote = ''; $VyosTzNote = ''; $ClusterActive = $null
 # ---- settings file overrides the parameters --------------------------------------------------------------
@@ -245,6 +245,27 @@ $WindowsOptimise = {
     param([string[]]$KeepSC, [bool]$SkipSC = $false, [bool]$QuietDefender = $false)   # SkipSC: leave SmartConsole alone (RDP-HOST: slow, small VM, nobody uses it there)
     $ErrorActionPreference = 'Continue'
     $did = @()
+    # Stop a service without waiting for ever. Stop-Service waits with no limit, and a service stuck in Stop Pending
+    # (DiagTrack on a resumed A-LDAP, 3 Dec 2026) held the whole VM until the 20-minute limit. Waits up to $Seconds,
+    # then ends the service's process if no other service shares it. The caller still sets the service to Disabled.
+    $stuck = New-Object System.Collections.ArrayList
+    function Stop-ServiceQuick([string]$Name, [int]$Seconds = 20) {
+        $s = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+        if (-not $s -or $s.State -eq 'Stopped') { return }
+        Stop-Service $Name -Force -NoWait -ErrorAction SilentlyContinue
+        for ($i = 0; $i -lt $Seconds; $i++) {
+            Start-Sleep -Seconds 1
+            $s = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+            if (-not $s -or $s.State -eq 'Stopped') { return }
+        }
+        $procId = [int]$s.ProcessId
+        if ($procId -gt 4 -and @(Get-CimInstance Win32_Service -Filter "ProcessId=$procId" -ErrorAction SilentlyContinue).Count -eq 1) {
+            Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+            [void]$stuck.Add("$Name (did not stop in ${Seconds}s, its process ended)")
+        } else {
+            [void]$stuck.Add("$Name (did not stop in ${Seconds}s, left to stop by itself)")
+        }
+    }
     # 1. SmartConsole versions not in the keep list: delete folder, uninstall entry, Start menu / desktop shortcuts
     $removed = @(); $freed = 0
     # Safety: never remove the newest SmartConsole on the VM (an R81.20 lab must keep R81.20 even if the keep
@@ -293,13 +314,13 @@ $WindowsOptimise = {
     foreach ($n in 'WSearch', 'SysMain', 'DiagTrack') {
         $sv = Get-Service $n -ErrorAction SilentlyContinue
         if ($sv -and ($sv.StartType -ne 'Disabled' -or $sv.Status -ne 'Stopped')) {
-            Stop-Service $n -Force -ErrorAction SilentlyContinue; Set-Service $n -StartupType Disabled -ErrorAction SilentlyContinue; $off += $n
+            Stop-ServiceQuick $n; Set-Service $n -StartupType Disabled -ErrorAction SilentlyContinue; $off += $n
         }
     }
     # VMware Tools on Hyper-V VMs (left over from the VMware build)
     foreach ($n in 'VMTools', 'VGAuthService', 'vmvss') {
         $sv = Get-Service $n -ErrorAction SilentlyContinue
-        if ($sv -and $sv.StartType -ne 'Disabled') { Stop-Service $n -Force -ErrorAction SilentlyContinue; Set-Service $n -StartupType Disabled -ErrorAction SilentlyContinue; $off += $n }
+        if ($sv -and $sv.StartType -ne 'Disabled') { Stop-ServiceQuick $n; Set-Service $n -StartupType Disabled -ErrorAction SilentlyContinue; $off += $n }
     }
     $run = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
     if ((Get-ItemProperty $run -ErrorAction SilentlyContinue).'VMware User Process') { Remove-ItemProperty $run 'VMware User Process' -ErrorAction SilentlyContinue; $off += 'VMware User Process (start-up)' }
@@ -353,7 +374,7 @@ $WindowsOptimise = {
         $n = 0
         foreach ($sv in @(Get-Service -Name $Names -ErrorAction SilentlyContinue)) {
             if ($sv.StartType -eq 'Disabled' -and $sv.Status -eq 'Stopped') { continue }
-            Stop-Service $sv.Name -Force -ErrorAction SilentlyContinue
+            Stop-ServiceQuick $sv.Name
             Set-Service $sv.Name -StartupType Disabled -ErrorAction SilentlyContinue
             & sc.exe config $sv.Name start= disabled 2>$null | Out-Null
             if ((Get-Service $sv.Name -ErrorAction SilentlyContinue).StartType -eq 'Disabled') { $n++ }
@@ -485,12 +506,12 @@ $WindowsOptimise = {
         New-Item -Path $wer -Force -ErrorAction SilentlyContinue | Out-Null
         New-ItemProperty -Path $wer -Name Disabled -Value 1 -PropertyType DWord -Force -ErrorAction SilentlyContinue | Out-Null
         $sv = Get-Service WerSvc -ErrorAction SilentlyContinue
-        if ($sv) { Stop-Service WerSvc -Force -ErrorAction SilentlyContinue; Set-Service WerSvc -StartupType Disabled -ErrorAction SilentlyContinue }
+        if ($sv) { Stop-ServiceQuick WerSvc; Set-Service WerSvc -StartupType Disabled -ErrorAction SilentlyContinue }
         $did += 'error reporting off'
     }
     if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) {
         $sv = Get-Service Spooler -ErrorAction SilentlyContinue
-        if ($sv -and $sv.StartType -ne 'Disabled') { Stop-Service Spooler -Force -ErrorAction SilentlyContinue; Set-Service Spooler -StartupType Disabled -ErrorAction SilentlyContinue; $did += 'Print Spooler off (server)' }
+        if ($sv -and $sv.StartType -ne 'Disabled') { Stop-ServiceQuick Spooler; Set-Service Spooler -StartupType Disabled -ErrorAction SilentlyContinue; $did += 'Print Spooler off (server)' }
     }
     # 8. Visual effects: best performance for every user (registry for loaded profiles, other profiles and the
     #    default profile), and switched off at once in the sessions that are logged on now.
@@ -542,6 +563,7 @@ $WindowsOptimise = {
     if ($vu) { $did += "visual effects set to best performance ($vu profiles)" }
 
     if (-not $did.Count) { $did = @('nothing to change') }
+    if ($stuck.Count) { $did += ('stuck services: ' + ($stuck -join ', ')) }
     return "$env:COMPUTERNAME|" + ($did -join '; ')
 }
 
