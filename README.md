@@ -1,8 +1,8 @@
 # Lab Start
 
-A student start tool for Skillable Check Point labs.
-A single GUI with easy to use options.
+Lab Start starts a single GUI that is designed to make it easy for students to prepare the Skillable Check Point labs.
 Designed to run **A-GUI** and help prepare the labs properly before starting the lab steps.
+Includes extra tools and aims to be a sinlge refernce for anything outside of the Check Point book, including lab preparation and bonus extras.
 
 ## Start it (on A-GUI, in PowerShell)
 
