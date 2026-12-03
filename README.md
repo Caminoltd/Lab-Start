@@ -79,3 +79,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\LabStart\
 4. Log back in and double-click the Lab Start shortcut. The Localise tab should say Done.
 5. Check one Gaia host (`show clock`, `show timezone`) and the keyboard on a Windows VM other than A-GUI.
 6. On RDP-HOST, `C:\scripts\LabStart\localise.log` should hold the full output.
+
+## Bundled tools
+
+The Extras that need helper scripts load them from `tools/` in this repo, so Lab Start depends on no other repository:
+
+| Folder | Used by |
+|---|---|
+| `tools/pollsleep` | Poll sleep - check / enable / disable (`Set-PollSleep.ps1`; `start.ps1` is a stand-alone menu) |
+| `tools/mobaxterm` | MobaXterm setup (script and session bookmarks) |
+| `tools/smartconsole` | SmartConsole cleanup |
+| `tools/traffic` | Traffic generator (`traffic.ps1` runs `LabTraffic.ps1`; `bin/openload.exe` for HTTP load) |
+
+Update these copies here; the Extras always fetch them from `main`.

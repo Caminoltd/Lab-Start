@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $env:PSModulePath = "$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules;$env:ProgramFiles\WindowsPowerShell\Modules"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Url       = 'https://raw.githubusercontent.com/Don-Paterson/Lab-Traffic-Gen/main/LabTraffic.ps1'
+$Url       = 'https://raw.githubusercontent.com/Caminoltd/Lab-Start/main/tools/traffic/LabTraffic.ps1'
 $LocalCopy = 'C:\LabTraffic\LabTraffic.ps1'
 
 function Say([string]$Text, [string]$Colour = 'Cyan') { Write-Host $Text -ForegroundColor $Colour }
