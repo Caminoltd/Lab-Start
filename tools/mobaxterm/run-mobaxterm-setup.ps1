@@ -6,7 +6,21 @@ Write-Host "=== MobaXterm Setup ===" -ForegroundColor Cyan
 
 # Install MobaXterm
 Write-Host "Installing MobaXterm..." -ForegroundColor Yellow
-winget install Mobatek.MobaXterm --silent --accept-source-agreements --accept-package-agreements --source winget
+# Just after a lab starts, the Microsoft Store is often updating App Installer (winget), and winget
+# then cannot start ("currently updating"). Wait for it, up to 6 minutes, instead of failing.
+$wingetRan = $false
+for ($try = 1; $try -le 12; $try++) {
+    try {
+        winget install Mobatek.MobaXterm --silent --accept-source-agreements --accept-package-agreements --source winget
+        $wingetRan = $true; break
+    } catch {
+        if ("$_" -match 'currently updating|cannot be started|failed to run') {
+            Write-Host "  winget is busy (the Store is updating it) - trying again in 30 s ($try/12)" -ForegroundColor DarkYellow
+            Start-Sleep -Seconds 30
+        } else { throw }
+    }
+}
+if (-not $wingetRan) { Write-Warning 'winget was still being updated after 6 minutes. Run MobaXterm setup again in a few minutes.'; return }
 if ($LASTEXITCODE -notin @(0, -1978335189)) {
     Write-Warning "winget exited with code $LASTEXITCODE"
 }
