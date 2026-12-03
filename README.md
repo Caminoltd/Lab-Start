@@ -1,6 +1,6 @@
 # Lab Start
 
-A student start tool for Camino Ltd's Skillable Check Point labs. It runs on **A-GUI** and puts everything needed before Lab 1A in one window.
+A student start tool for Skillable Check Point labs. It runs on **A-GUI** and puts everything needed before Lab 1A in one window.
 
 ## Start it (on A-GUI, in PowerShell)
 
