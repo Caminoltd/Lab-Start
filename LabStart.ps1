@@ -26,7 +26,15 @@
 [CmdletBinding()]
 param(
     [switch]$NoContentDownload,
-    [string]$Ref = 'main'
+    [string]$Ref = 'main',
+    # Without the window (trainer tools, e.g. a script dropped on A-GUI): run these steps in order, wait for
+    # each to finish on RDP-HOST and print the result.  -Do Optimise,Localise -Course CCSA -Country 'United Kingdom'
+    [string[]]$Do,
+    [string]$Course,
+    [string]$Country = 'United Kingdom',
+    [string]$Keyboard,
+    [switch]$Restart,
+    [int]$WaitMinutes = 45
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,7 +49,7 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
         Import-Module $m -ErrorAction SilentlyContinue
     }
 }
-$Version         = '0.9.6'
+$Version         = '0.9.7'
 $RepoRaw         = 'https://raw.githubusercontent.com/Caminoltd/Lab-Start/' + $(if ($Ref) { $Ref } else { 'main' })
 $RdpHostName     = 'RDP-HOST'
 $RdpHostFallback = '10.1.1.230'
@@ -200,6 +208,87 @@ function Get-FriendlyRemoteError([System.Management.Automation.ErrorRecord]$Err)
     return $m
 }
 
+# Engine settings for Localise and Optimise. Used by the window's buttons and by -Do, so both send the same settings.
+function New-LocaliseSettings([string]$Code, $CountryObj, $KeyboardObj, [bool]$NoRestart) {
+    $label = "$($CountryObj.name), $($KeyboardObj.name) keyboard" + $(if ($NoRestart) { ' (no restart)' } else { '' })
+    $cfg = [ordered]@{
+        noReboot = [bool]$NoRestart
+        windowsLanguage = [string]$KeyboardObj.windows; windowsTimezone = [string]$CountryObj.windowsTimezone
+        gaiaKeyboard = [string]$KeyboardObj.gaia; gaiaRegion = [string]$CountryObj.gaiaRegion; gaiaZone = [string]$CountryObj.gaiaZone
+        label = $label
+    }
+    # Optional per-course host lists in content.json: "localiseHosts": { "default": { "windows": [...], "gaia": [...] }, "CCSE": {...} }
+    if ($Content.localiseHosts) {
+        $lh = $null
+        if ($Code) { $pp = $Content.localiseHosts.PSObject.Properties[$Code]; if ($pp) { $lh = $pp.Value } }
+        if (-not $lh) { $pp = $Content.localiseHosts.PSObject.Properties['default']; if ($pp) { $lh = $pp.Value } }
+        if ($lh -and $lh.windows) { $cfg.windowsHosts = @($lh.windows) }
+        if ($lh -and $lh.gaia) { $cfg.gaiaHosts = @($lh.gaia) }
+        if ($lh -and $lh.gaiaLate) { $cfg.gaiaLateHosts = @($lh.gaiaLate) }
+        if ($lh -and $lh.linux) { $cfg.linuxHosts = @($lh.linux) }
+        if ($lh -and $lh.vyos) { $cfg.vyosHosts = @($lh.vyos) }
+        if ($lh -and $lh.vyosVia) { $cfg.vyosViaHosts = @($lh.vyosVia) }
+        # hosts that keep the time zone a lab step depends on, whatever country is chosen
+        if ($lh -and $lh.gaiaTimezoneOverrides) { $cfg.gaiaTimezoneOverrides = $lh.gaiaTimezoneOverrides }
+        if ($lh -and $lh.vyosTimezoneOverrides) { $cfg.vyosTimezoneOverrides = $lh.vyosTimezoneOverrides }
+        if ($lh -and $lh.timezoneOverrideNote) { $cfg.timezoneOverrideNote = [string]$lh.timezoneOverrideNote }
+        if ($lh -and $lh.vyosTimezoneOverrideNote) { $cfg.vyosTimezoneOverrideNote = [string]$lh.vyosTimezoneOverrideNote }
+        if ($lh -and $lh.clusterActive) { $cfg.clusterActive = $lh.clusterActive }
+    }
+    return [pscustomobject]@{ Label = $label; Json = (ConvertTo-Json -InputObject ([pscustomobject]$cfg) -Depth 4) }
+}
+function Get-KeepSmartConsole([string]$Code) {
+    $opt = @(Get-CourseValue $Content.optimise $Code) | Select-Object -First 1
+    if ($opt -and $opt.keepSmartConsole) { return @($opt.keepSmartConsole | ForEach-Object { [string]$_ }) }
+    return @('R82')
+}
+function New-OptimiseSettings([string]$Code) {
+    $opt = @(Get-CourseValue $Content.optimise $Code) | Select-Object -First 1
+    $cfg = [ordered]@{ mode = 'optimise'; label = 'Optimise lab VMs'; keepSmartConsole = @(Get-KeepSmartConsole $Code) }
+    if ($opt -and $opt.quietDefender) { $cfg.quietDefender = $true }   # per course in content.json; never applied where Check Point Endpoint is installed
+    if ($Content.localiseHosts) {
+        $lh = @(Get-CourseValue $Content.localiseHosts $Code) | Select-Object -First 1
+        if ($lh -and $lh.windows) { $cfg.windowsHosts = @($lh.windows) }
+    }
+    return [pscustomobject]@{ Label = 'Optimise lab VMs'; Json = (ConvertTo-Json -InputObject ([pscustomobject]$cfg) -Depth 4) }
+}
+
+# -Do: start one engine run on RDP-HOST and wait for it, printing progress. Returns $true when it finished as 'done'.
+function Invoke-EngineAndWait([string]$Label, [string]$SettingsJson, [int]$Minutes) {
+    $engine = Get-LocaliseEngine
+    if (-not $engine -or $engine -notmatch 'Camino lab localisation engine') { throw 'Could not download the engine (LabLocalise.ps1).' }
+    if ($Label -like 'Optimise*' -and $engine -notmatch 'WindowsOptimise') { throw 'The engine on GitHub is too old for Optimise.' }
+    $deadline = (Get-Date).AddMinutes($Minutes)
+    # one engine run at a time on RDP-HOST: wait for a run already in progress
+    while ($true) {
+        $r = Invoke-OnRdpHost -ScriptBlock $StartLocalise -Arguments @($engine, $SettingsJson, $Label, $LabUser, $LabPassword)
+        if ("$r" -ne 'already-running') { break }
+        if ((Get-Date) -gt $deadline) { throw 'Another run is still in progress on RDP-HOST.' }
+        Write-Host '  another run is in progress on RDP-HOST, waiting...'
+        Start-Sleep -Seconds 20
+    }
+    Write-Host "  started on RDP-HOST ($(Get-Date -Format 'HH:mm:ss'))"
+    $last = ''; $s = $null
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 15
+        try { $s = Invoke-OnRdpHost -ScriptBlock $GetLocaliseStatus } catch { Write-Host "  status not available: $($_.Exception.Message)"; continue }
+        $line = "$($s.State): $($s.Detail)"
+        if ($line -ne $last) { Write-Host ("  {0:HH:mm:ss}  {1}" -f (Get-Date), $line); $last = $line }
+        if ($s.State -in 'done', 'failed' -and $s.TaskState -ne 'Running') { break }
+    }
+    if (-not $s -or $s.State -notin 'done', 'failed') { Write-Host "  still running after $Minutes minutes; check the Localise tab later." -ForegroundColor Yellow; return $false }
+    $bad = 0
+    foreach ($h in @($s.Hosts)) {
+        $who = $(if ($h.name) { "$($h.name) ($($h.ip))" } else { $h.ip })
+        $tag = $(if ($h.ok -and $h.result -match 'still [0-9A-Fa-f]{8}|not changed|not set') { 'CHECK' } elseif ($h.ok) { 'OK' } elseif ($h.result -like 'skipped*' -or $h.result -like 'not needed*') { 'SKIP' } else { 'FAIL' })
+        if ($tag -in 'FAIL', 'CHECK') { $bad++ }
+        Write-Host ('  {0,-6}{1,-8}{2,-30} {3}' -f $tag, $h.kind, $who, $h.result)
+    }
+    if ($s.State -eq 'failed') { Write-Host "  FAILED: $($s.Detail)" -ForegroundColor Red; Write-Host $s.Log; return $false }
+    Write-Host "  done: $($s.Detail)" -ForegroundColor Green
+    return ($bad -eq 0)
+}
+
 # ---------------------------------------------------------------------------
 # Checklist persistence
 # ---------------------------------------------------------------------------
@@ -237,6 +326,47 @@ function Set-Busy([bool]$Busy) {
 # Form
 # ---------------------------------------------------------------------------
 $Content = Get-LabContent
+
+# ---------------------------------------------------------------------------
+# -Do: no window. Steps run in the order given; each waits for the previous one.
+# ---------------------------------------------------------------------------
+if ($Do) {
+    $steps = @($Do | ForEach-Object { "$_" -split '[,; ]+' } | Where-Object { $_ })
+    $codes = @(@($Content.courses) | ForEach-Object { [string]$_.code })
+    if (-not $Course -or $codes -notcontains $Course) { Write-Host "Choose a course with -Course: $($codes -join ', ')" -ForegroundColor Red; exit 2 }
+    $Course = $codes | Where-Object { $_ -eq $Course } | Select-Object -First 1
+    # remember the course (and country) so the window opens with the same choice
+    try { Set-Content -Path (Join-Path $StateDir 'course.txt') -Value $Course -Encoding ASCII } catch {}
+    Write-Host "Lab Start $Version (no window) on $env:COMPUTERNAME - course $Course - steps: $($steps -join ', ')"
+    $allOk = $true
+    foreach ($step in $steps) {
+        Write-Host ''
+        try { switch -Regex ($step) {
+            '^Optimi[sz]e$' {
+                Write-Host "== Optimise lab VMs (keeps SmartConsole $((Get-KeepSmartConsole $Course) -join ', '))" -ForegroundColor Cyan
+                $o = New-OptimiseSettings $Course
+                if (-not (Invoke-EngineAndWait $o.Label $o.Json $WaitMinutes)) { $allOk = $false }
+            }
+            '^Locali[sz]e$' {
+                $countries = @($Content.localise.countries); $keyboards = @($Content.localise.keyboards)
+                $c = $countries | Where-Object { $_.name -eq $Country } | Select-Object -First 1
+                if (-not $c) { Write-Host "Unknown country '$Country'. Choices: $(($countries | ForEach-Object { $_.name }) -join ', ')" -ForegroundColor Red; $allOk = $false; break }
+                $k = $(if ($Keyboard) { $keyboards | Where-Object { $_.name -eq $Keyboard -or $_.windows -eq $Keyboard } | Select-Object -First 1 }
+                       else { $keyboards | Where-Object { $_.windows -eq $c.keyboard } | Select-Object -First 1 })
+                if (-not $k) { Write-Host "Unknown keyboard '$Keyboard'." -ForegroundColor Red; $allOk = $false; break }
+                $noRestart = -not $Restart
+                Write-Host "== Localise: $($c.name), $($k.name) keyboard$(if ($noRestart) { ', no restarts' } else { ', VMs restart afterwards (A-GUI too)' })" -ForegroundColor Cyan
+                try { Set-Content -Path (Join-Path $StateDir 'country.txt') -Value $c.name -Encoding ASCII } catch {}
+                $l = New-LocaliseSettings $Course $c $k $noRestart
+                if (-not (Invoke-EngineAndWait $l.Label $l.Json $WaitMinutes)) { $allOk = $false }
+                # as the window does: give this A-GUI session the new keyboard now
+                if ($noRestart) { try { Set-WinUserLanguageList -LanguageList @(@([string]$k.windows, 'en-US') | Select-Object -Unique) -Force -WarningAction SilentlyContinue } catch {} }
+            }
+            default { Write-Host "Unknown step '$step' (use Optimise, Localise)" -ForegroundColor Red; $allOk = $false }
+        } } catch { Write-Host ("  " + (Get-FriendlyRemoteError $_)) -ForegroundColor Red; $allOk = $false }
+    }
+    exit $(if ($allOk) { 0 } else { 1 })
+}
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Camino Lab Start $Version - $env:COMPUTERNAME"
@@ -483,33 +613,8 @@ $btnApply.Add_Click({
     if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
     Set-Busy $true
     try {
-        $label = "$($ch.Country.name), $($ch.Keyboard.name) keyboard" + $(if ($noRestart) { ' (no restart)' } else { '' })
-        $cfg = [ordered]@{
-            noReboot = [bool]$noRestart
-            windowsLanguage = [string]$ch.Keyboard.windows; windowsTimezone = [string]$ch.Country.windowsTimezone
-            gaiaKeyboard = [string]$ch.Keyboard.gaia; gaiaRegion = [string]$ch.Country.gaiaRegion; gaiaZone = [string]$ch.Country.gaiaZone
-            label = $label
-        }
-        # Optional per-course host lists in content.json: "localiseHosts": { "default": { "windows": [...], "gaia": [...] }, "CCSE": {...} }
-        if ($Content.localiseHosts) {
-            $code = Get-SelectedCourse
-            $lh = $null
-            if ($code) { $pp = $Content.localiseHosts.PSObject.Properties[$code]; if ($pp) { $lh = $pp.Value } }
-            if (-not $lh) { $pp = $Content.localiseHosts.PSObject.Properties['default']; if ($pp) { $lh = $pp.Value } }
-            if ($lh -and $lh.windows) { $cfg.windowsHosts = @($lh.windows) }
-            if ($lh -and $lh.gaia) { $cfg.gaiaHosts = @($lh.gaia) }
-            if ($lh -and $lh.gaiaLate) { $cfg.gaiaLateHosts = @($lh.gaiaLate) }
-            if ($lh -and $lh.linux) { $cfg.linuxHosts = @($lh.linux) }
-            if ($lh -and $lh.vyos) { $cfg.vyosHosts = @($lh.vyos) }
-            if ($lh -and $lh.vyosVia) { $cfg.vyosViaHosts = @($lh.vyosVia) }
-            # hosts that keep the time zone a lab step depends on, whatever country is chosen
-            if ($lh -and $lh.gaiaTimezoneOverrides) { $cfg.gaiaTimezoneOverrides = $lh.gaiaTimezoneOverrides }
-            if ($lh -and $lh.vyosTimezoneOverrides) { $cfg.vyosTimezoneOverrides = $lh.vyosTimezoneOverrides }
-            if ($lh -and $lh.timezoneOverrideNote) { $cfg.timezoneOverrideNote = [string]$lh.timezoneOverrideNote }
-            if ($lh -and $lh.vyosTimezoneOverrideNote) { $cfg.vyosTimezoneOverrideNote = [string]$lh.vyosTimezoneOverrideNote }
-            if ($lh -and $lh.clusterActive) { $cfg.clusterActive = $lh.clusterActive }
-        }
-        $settingsJson = ConvertTo-Json -InputObject ([pscustomobject]$cfg) -Depth 4
+        $ls = New-LocaliseSettings $course $ch.Country $ch.Keyboard $noRestart
+        $label = $ls.Label; $settingsJson = $ls.Json
         $engine = Get-LocaliseEngine
         if (-not $engine -or $engine -notmatch 'Camino lab localisation engine') { throw 'Could not download the localisation engine (LabLocalise.ps1). Check the internet connection and try again.' }
         try { Set-Content -Path $CountryFile -Value $ch.Country.name -Encoding ASCII } catch {}
@@ -545,8 +650,7 @@ $btnApply.Add_Click({
 $btnOptimise.Add_Click({
     $code = Confirm-CourseChosen 'Optimise'
     if (-not $code) { return }
-    $opt = @(Get-CourseValue $Content.optimise $code) | Select-Object -First 1
-    $keep = @('R82'); if ($opt -and $opt.keepSmartConsole) { $keep = @($opt.keepSmartConsole | ForEach-Object { [string]$_ }) }
+    $keep = @(Get-KeepSmartConsole $code)
     $msg = "Course: $code`r`n`r`nThis tidies up the $code Windows lab VMs (no restarts):`r`n`r`n" +
            "- removes SmartConsole versions other than $($keep -join ', ')`r`n" +
            "- switches off Windows Update, Delivery Optimization and Microsoft Store app auto-updates`r`n" +
@@ -562,13 +666,7 @@ $btnOptimise.Add_Click({
     if ([System.Windows.Forms.MessageBox]::Show($msg, 'Optimise lab VMs', 'YesNo', 'Question') -ne [System.Windows.Forms.DialogResult]::Yes) { return }
     Set-Busy $true
     try {
-        $cfg = [ordered]@{ mode = 'optimise'; label = 'Optimise lab VMs'; keepSmartConsole = $keep }
-        if ($opt -and $opt.quietDefender) { $cfg.quietDefender = $true }   # per course in content.json; never applied where Check Point Endpoint is installed
-        if ($Content.localiseHosts) {
-            $lh = @(Get-CourseValue $Content.localiseHosts $code) | Select-Object -First 1
-            if ($lh -and $lh.windows) { $cfg.windowsHosts = @($lh.windows) }
-        }
-        $settingsJson = ConvertTo-Json -InputObject ([pscustomobject]$cfg) -Depth 4
+        $settingsJson = (New-OptimiseSettings $code).Json
         $engine = Get-LocaliseEngine
         if (-not $engine -or $engine -notmatch 'Camino lab localisation engine') { throw 'Could not download the engine (LabLocalise.ps1). Check the internet connection and try again.' }
         if ($engine -notmatch 'WindowsOptimise') { throw 'The engine on GitHub is too old for Optimise. Click Refresh content or restart Lab Start.' }

@@ -2,7 +2,7 @@
 
 Lab Start starts a single GUI that is designed to make it easy for students to prepare the Skillable Check Point labs.
 Designed to run **A-GUI** and help prepare the labs properly before starting the lab steps.
-Includes extra tools and aims to be a sinlge refernce for anything outside of the Check Point book, including lab preparation and bonus extras.
+Includes extra tools and aims to be a single reference for anything outside of the Check Point book, including lab preparation and bonus extras.
 
 ## Start it (on A-GUI, in PowerShell)
 
@@ -28,6 +28,16 @@ The student chooses their course at the top right (remembered on A-GUI). Every c
 
 Tabs 2 to 5 are filled from **`content.json`** (cached on A-GUI in case the download fails): edit that file to change the wording, credentials, tool descriptions or notes. No code change needed.
 
+## Without the window (trainer use)
+
+`LabStart.ps1 -Do` runs Optimise and/or Localise with the same settings as the buttons, waits for each run on RDP-HOST to finish, and prints the per-VM result. Steps run in the order given. No VM restarts unless `-Restart`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\LabStart\LabStart.ps1" -Do Optimise,Localise -Course CCSA -Country 'United Kingdom'
+```
+
+`-Keyboard` (name or Windows code, e.g. `en-GB`) overrides the country's keyboard; `-WaitMinutes` (default 45) limits the wait for each step. Exit code 0 when every VM took the change. The course and country are saved, so the window opens with the same choice.
+
 ## How Localise works
 
 1. A-GUI connects to RDP-HOST with PowerShell remoting (WinRM) as `Admin`. Tested in a CCSA lab on 10 Nov 2026: this works with no extra setup.
@@ -37,6 +47,7 @@ Tabs 2 to 5 are filled from **`content.json`** (cached on A-GUI in case the down
 
 ## Status
 
+- **v0.9.7**: `-Do Optimise,Localise -Course <code> -Country <name>` runs the tab 1 actions without the window (for trainer tools that prepare a lab from another machine). The buttons and `-Do` share one settings builder.
 - **v0.9.2 / engine 1.6.0**: From the 26 Nov 2026 CTPS and CCAS tests. Optimise now also stops runs already in progress when it is applied (compatibility appraiser / CompatTelRunner, Firefox background update, OneDrive updaters; browser installers are left to finish); switches off the Windows Update, Update Orchestrator and InstallService scheduled tasks, the whole Application Experience task folder and the OneDrive per-machine update task; clears the Delivery Optimization cache (1.3-1.8 GB in the CTPS/CCSA images); with `quietDefender`, also stops Defender updating at start-up. While it runs, the status names the VMs still working every 30 s, and a VM that hits the 20-minute limit is reported as such (settings already made there stay). Localise now also copies the chosen keyboard list to the logon screen and to new user profiles (as Region > Administrative > Copy settings), because the images default to German (0407) there: the logon screen, new RDP sessions and new users started on German even after the per-user list was changed. The result line reports the logon-screen keyboard it found afterwards (Windows 11 22H2+/Server 2025 use the built-in `Copy-UserInternationalSettingsToSystem`). A scheduled task (`LabStart-ReconnectKeyboard`) re-applies the keyboard when a session is reconnected (RDP or console) or unlocked, because a reconnect is not a logon and the logon script does not run. The Localise tab now lists each lab VM's result first (OK / FAIL / CHECK / SKIP), and the status line names any VM that did not take the change. CPVS Extras: Poll sleep check / enable / disable (Set-PollSleep from CheckPoint-DPDK-Poll-Mode).
 - **v0.9.1 / engine 1.5.0**: Optimise also switches off the update agents and Windows maintenance found in the 25 Nov 2026 launch tests (CTPS and CCSA): Edge, Chrome (Google Update/GoogleUpdater), Firefox and OneDrive updaters (policies, services, tasks); Windows Update and Delivery Optimization (policies; wuauserv, UsoSvc, DoSvc, InstallService - Windows may restore UsoSvc/DoSvc, the policies still hold); telemetry and compatibility inventory policies at minimum; Windows automatic maintenance (`MaintenanceDisabled`) and its heavy tasks (disk clean-up, component clean-up, disk check, Storage Sense, memory diagnostic, RegIdleBackup and others). Optional per course: `optimise.<course>.quietDefender = true` switches off Defender definition and cloud updates where Defender is the running antivirus - never where Check Point Endpoint is installed; real-time protection stays on. Gaia VMs untouched.
 - **Engine 1.3.2**: Gaia hosts keep the login shell they had: one that logged in to bash (CPVS Border-Router) is no longer switched to clish.
