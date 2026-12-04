@@ -980,6 +980,66 @@
         "elevated": true
       }
     ],
+    "CCSA": [
+      {
+        "name": "Traffic generator - policy commands",
+        "desc": "Shows the API commands that add the traffic generator ports (TCP/UDP 5201-5202) and allow them in the DNS rule of Alpha-Standard. Copy them into the SmartConsole command line.",
+        "note": "In SmartConsole, open Command Line (bottom left) and paste. Each line is checked before it runs: press Enter to run them one at a time. Then click Publish and install Alpha-Standard on A-GW-Cluster. If a service already exists, that line fails and the others still work. The last line adds the ports to the rule named \"DNS rule\" in Alpha-Standard Network.",
+        "text": [
+          "add service-tcp name \"tcp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-tcp name \"tcp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "set access-rule layer \"Alpha-Standard Network\" name \"DNS rule\" service.add.1 \"tcp-5201\" service.add.2 \"tcp-5202\" service.add.3 \"udp-5201\" service.add.4 \"udp-5202\""
+        ],
+        "before": "Traffic generator - start"
+      }
+    ],
+    "CCSE": [
+      {
+        "name": "Traffic generator - policy commands",
+        "desc": "Shows the API commands that add the traffic generator ports (TCP/UDP 5201-5202) and allow them in the DNS rule of Alpha-Standard. Copy them into the SmartConsole command line.",
+        "note": "In SmartConsole, open Command Line (bottom left) and paste. Each line is checked before it runs: press Enter to run them one at a time. Then click Publish and install Alpha-Standard on A-GW-Cluster. If a service already exists, that line fails and the others still work. The last line adds the ports to the rule named \"DNS rule\" in Alpha-Standard Network.",
+        "text": [
+          "add service-tcp name \"tcp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-tcp name \"tcp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "set access-rule layer \"Alpha-Standard Network\" name \"DNS rule\" service.add.1 \"tcp-5201\" service.add.2 \"tcp-5202\" service.add.3 \"udp-5201\" service.add.4 \"udp-5202\""
+        ],
+        "before": "Traffic generator - start"
+      }
+    ],
+    "CCTA": [
+      {
+        "name": "Traffic generator - policy commands",
+        "desc": "Shows the API commands that add the traffic generator ports (TCP/UDP 5201-5202) and allow them in the DNS rule of Alpha-Standard. Copy them into the SmartConsole command line.",
+        "note": "In SmartConsole, open Command Line (bottom left) and paste. Each line is checked before it runs: press Enter to run them one at a time. Then click Publish and install Alpha-Standard on A-GW-Cluster. If a service already exists, that line fails and the others still work. The last line adds the ports to the rule named \"DNS rule\" in Alpha-Standard Network.",
+        "text": [
+          "add service-tcp name \"tcp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-tcp name \"tcp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "set access-rule layer \"Alpha-Standard Network\" name \"DNS rule\" service.add.1 \"tcp-5201\" service.add.2 \"tcp-5202\" service.add.3 \"udp-5201\" service.add.4 \"udp-5202\""
+        ],
+        "before": "Traffic generator - start"
+      }
+    ],
+    "CCTE": [
+      {
+        "name": "Traffic generator - policy commands",
+        "desc": "Shows the API commands that add the traffic generator ports (TCP/UDP 5201-5202) and allow them in the DNS rule of Alpha-Standard. Copy them into the SmartConsole command line.",
+        "note": "In SmartConsole, open Command Line (bottom left) and paste. Each line is checked before it runs: press Enter to run them one at a time. Then click Publish and install Alpha-Standard on A-GW-Cluster. If a service already exists, that line fails and the others still work. The last line adds the ports to the rule named \"DNS rule\" in Alpha-Standard Network.",
+        "text": [
+          "add service-tcp name \"tcp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-tcp name \"tcp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5201\" port \"5201\" comments \"Lab Start traffic generator (iperf3)\"",
+          "add service-udp name \"udp-5202\" port \"5202\" comments \"Lab Start traffic generator (iperf3)\"",
+          "set access-rule layer \"Alpha-Standard Network\" name \"DNS rule\" service.add.1 \"tcp-5201\" service.add.2 \"tcp-5202\" service.add.3 \"udp-5201\" service.add.4 \"udp-5202\""
+        ],
+        "before": "Traffic generator - start"
+      }
+    ],
     "CPVS": [
       {
         "name": "Poll sleep - check",
