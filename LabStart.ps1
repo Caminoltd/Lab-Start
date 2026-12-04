@@ -278,7 +278,7 @@ function Invoke-EngineAndWait([string]$Label, [string]$SettingsJson, [int]$Minut
     }
     if (-not $s -or $s.State -notin 'done', 'failed') { Write-Host "  still running after $Minutes minutes; check the Localise tab later." -ForegroundColor Yellow; return $false }
     $bad = 0
-    foreach ($h in @($s.Hosts)) {
+    foreach ($h in @($s.Hosts | Where-Object { $_ -and ($_.ip -or $_.name) })) {   # skip the empty entry before the first run
         $who = $(if ($h.name) { "$($h.name) ($($h.ip))" } else { $h.ip })
         $tag = $(if ($h.ok -and $h.result -match 'still [0-9A-Fa-f]{8}|not changed|not set') { 'CHECK' } elseif ($h.ok) { 'OK' } elseif ($h.result -like 'skipped*' -or $h.result -like 'not needed*') { 'SKIP' } else { 'FAIL' })
         if ($tag -in 'FAIL', 'CHECK') { $bad++ }
@@ -528,13 +528,13 @@ function Show-LocaliseStatus([bool]$Quiet = $false) {
         # One line per lab VM first (from status.json on RDP-HOST), so a VM that did not take the change stands out;
         # the full log follows underneath.
         $hostLines = @(); $notDone = @()
-        foreach ($h in @($s.Hosts)) {
+        foreach ($h in @($s.Hosts | Where-Object { $_ -and ($_.ip -or $_.name) })) {   # skip the empty entry before the first run
             $who = $(if ($h.name) { "$($h.name) ($($h.ip))" } else { $h.ip })
             $tag = $(if ($h.ok -and $h.result -match 'still [0-9A-Fa-f]{8}|not changed|not set') { 'CHECK' } elseif ($h.ok) { 'OK' } elseif ($h.result -like 'skipped*' -or $h.result -like 'not needed*') { 'SKIP' } elseif ($h.result -eq 'working') { '...' } else { 'FAIL' })
             if ($tag -in 'FAIL', 'CHECK') { $notDone += $who }
             $hostLines += ('{0,-6}{1,-8}{2,-30} {3}' -f $tag, $h.kind, $who, $h.result)
         }
-        $txtLocLog.Text = $(if ($hostLines.Count) { "Per VM:`r`n" + ($hostLines -join "`r`n") + "`r`n`r`nLog:`r`n" + $s.Log } else { $s.Log })
+        $txtLocLog.Text = $(if ($hostLines.Count -and $s.State -ne 'never-run') { "Per VM:`r`n" + ($hostLines -join "`r`n") + "`r`n`r`nLog:`r`n" + $s.Log } else { $s.Log })
         $txtLocLog.SelectionStart = $txtLocLog.Text.Length; $txtLocLog.ScrollToCaret()
         switch ($s.State) {
             'never-run' { $lblLocStatus.ForeColor = [System.Drawing.Color]::Black;     $lblLocStatus.Text = 'Not applied yet in this lab. Choose your country and click Apply.' }
