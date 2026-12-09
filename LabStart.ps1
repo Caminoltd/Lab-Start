@@ -49,7 +49,7 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
         Import-Module $m -ErrorAction SilentlyContinue
     }
 }
-$Version         = '0.9.8'
+$Version         = '0.9.9'
 $RepoRaw         = 'https://raw.githubusercontent.com/Caminoltd/Lab-Start/' + $(if ($Ref) { $Ref } else { 'main' })
 $RdpHostName     = 'RDP-HOST'
 $RdpHostFallback = '10.1.1.230'
@@ -429,6 +429,24 @@ $form.Controls.Add($footer)
 $btnRefresh = New-Button 'Refresh content' 820 614 150 30
 $btnRefresh.Anchor = 'Bottom, Right'
 $form.Controls.Add($btnRefresh)
+
+# ---- Web pages ---------------------------------------------------------------
+# Open a web page. When no default browser has been chosen yet, or the default is the old (legacy) Edge,
+# open it in the new Edge directly: Windows then doesn't ask which app to use, and the old Edge isn't used.
+function Open-Url([string]$Url) {
+    $progId = $null
+    try { $progId = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction Stop).ProgId } catch {}
+    if (-not $progId -or $progId -like 'AppX*') {
+        $edge = $null
+        try { $edge = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' -ErrorAction Stop).'(default)' } catch {}
+        if (-not $edge -or -not (Test-Path $edge)) {
+            $edge = @((Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'), (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')) |
+                Where-Object { Test-Path $_ } | Select-Object -First 1
+        }
+        if ($edge) { Start-Process -FilePath $edge -ArgumentList $Url; return }
+    }
+    Start-Process $Url
+}
 
 # ---- Tab 1: Localise --------------------------------------------------------
 $tabLoc = New-Object System.Windows.Forms.TabPage
@@ -867,7 +885,7 @@ $btnBmRemove.Add_Click({
 $btnCredOpen.Add_Click({
     $url = $null
     if ($grid.CurrentCell) { $url = [string]$grid.Rows[$grid.CurrentCell.RowIndex].Cells[1].Value }
-    if ($url -match '^https?://') { try { Start-Process $url } catch {} }
+    if ($url -match '^https?://') { try { Open-Url $url } catch {} }
     else { $lblCopied.Text = 'Click a row with an https:// address first (the Gaia Portal rows).' }
 })
 
@@ -1071,11 +1089,11 @@ $btnNotice.Add_Click({ Show-Notice $true })
 $btnCoursePage.Add_Click({
     $code = Get-SelectedCourse
     $url = (Get-SiteUrl) + '/' + $(if ($code) { $code.ToLower() + '/' } else { '' })
-    try { Start-Process $url } catch {}
+    try { Open-Url $url } catch {}
 })
 $btnPrepPage.Add_Click({
     $path = $(if ($Content.prepPage) { [string]$Content.prepPage } else { '/lab-start/' })
-    try { Start-Process ((Get-SiteUrl) + $path) } catch {}
+    try { Open-Url ((Get-SiteUrl) + $path) } catch {}
 })
 
 # ---- Tab 6: Extras ------------------------------------------------------------
