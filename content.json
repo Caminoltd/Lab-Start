@@ -1,5 +1,5 @@
 {
-  "version": 21,
+  "version": 22,
   "site": "https://caminoltd.github.io",
   "prepPage": "/lab-start/",
   "courses": [
@@ -907,7 +907,7 @@
       {
         "name": "Update lab tools",
         "desc": "Updates PuTTY, WinSCP, Notepad++ and 7-Zip on A-GUI to the current versions with winget.",
-        "command": "foreach ($id in 'PuTTY.PuTTY','WinSCP.WinSCP','Notepad++.Notepad++','7zip.7zip') { Write-Host \"== $id\" -ForegroundColor Cyan; winget upgrade --id $id -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity }",
+        "command": "foreach ($id in 'PuTTY.PuTTY','WinSCP.WinSCP','Notepad++.Notepad++','7zip.7zip') { Write-Host \"== $id\" -ForegroundColor Cyan; winget upgrade --id $id -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --source winget }",
         "note": "Runs as administrator. Needs internet and takes a few minutes. PuTTY 0.72 in the lab has a known key-recovery flaw (CVE-2024-31497), fixed from 0.81.",
         "elevated": true
       }
