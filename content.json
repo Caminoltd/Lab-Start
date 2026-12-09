@@ -1,5 +1,5 @@
 {
-  "version": 20,
+  "version": 21,
   "site": "https://caminoltd.github.io",
   "prepPage": "/lab-start/",
   "courses": [
@@ -347,6 +347,10 @@
     {
       "text": "Choose your course (top right)",
       "detail": "Lab Start then shows the logins, documents and notes for your course."
+    },
+    {
+      "text": "Read the note on where to work: A-GUI or RDP-HOST",
+      "detail": "It pops up when Lab Start opens. Tab 5 (Lab notes) has a button to show it again."
     },
     {
       "text": "Set keyboard and timezone (tab 1, Localise)",
@@ -833,6 +837,19 @@
       "desc": "Postman collection for the Management API labs"
     }
   ],
+  "notice": {
+    "default": {
+      "id": "agui-rdphost-1",
+      "title": "Where to work: A-GUI or RDP-HOST",
+      "text": [
+        "You have two choices when working in the lab interface.",
+        "1. Work on A-GUI (the VM in view when the lab launches). On A-GUI all keystrokes work, for example Ctrl+C, but there is no shared clipboard.",
+        "2. Work on RDP-HOST. RDP-HOST is the only VM configured with Hyper-V Enhanced Mode, which can give you a full-size screen and a shared clipboard (copy and paste between your own computer and the lab).",
+        "If you choose to work on RDP-HOST, connect to A-GUI with Remote Desktop (the shortcut on the RDP-HOST desktop) and you keep the Enhanced Mode. Some keystrokes then do not work, for example Ctrl+C, Ctrl+V and Ctrl+L (clear).",
+        "RDP-HOST is the last VM in the list under Resources, on the right-hand side of the lab portal."
+      ]
+    }
+  },
   "notes": {
     "default": [
       "Ignore any lab steps that use Hyper-V Manager. All the VMs you need are already running.",

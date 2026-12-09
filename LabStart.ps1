@@ -49,7 +49,7 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
         Import-Module $m -ErrorAction SilentlyContinue
     }
 }
-$Version         = '0.9.7'
+$Version         = '0.9.8'
 $RepoRaw         = 'https://raw.githubusercontent.com/Caminoltd/Lab-Start/' + $(if ($Ref) { $Ref } else { 'main' })
 $RdpHostName     = 'RDP-HOST'
 $RdpHostFallback = '10.1.1.230'
@@ -1047,7 +1047,8 @@ $pnlNotes = New-Object System.Windows.Forms.Panel
 $pnlNotes.Dock = 'Top'; $pnlNotes.Height = 48
 $btnCoursePage = New-Button 'Open the course page: lab notes and topology' 0 4 360 34
 $btnPrepPage   = New-Button 'Open the lab preparation checklist' 372 4 290 34
-$pnlNotes.Controls.Add($btnCoursePage); $pnlNotes.Controls.Add($btnPrepPage)
+$btnNotice     = New-Button 'Show the A-GUI / RDP-HOST notice again' 674 4 300 34
+$pnlNotes.Controls.Add($btnCoursePage); $pnlNotes.Controls.Add($btnPrepPage); $pnlNotes.Controls.Add($btnNotice)
 
 $txtNotes = New-Object System.Windows.Forms.TextBox
 $txtNotes.Dock = 'Fill'
@@ -1062,7 +1063,11 @@ function Fill-Notes {
     $btnCoursePage.Text = $(if ($code) { "Open the $code course page: lab notes and topology" } else { 'Open the course pages: lab notes and topology' })
     $lines = @(Get-CourseValue $Content.notes $code)
     $txtNotes.Text = ($lines | ForEach-Object { '- ' + $_ }) -join "`r`n`r`n"
+    $nt = Get-Notice
+    $btnNotice.Visible = [bool]$nt
+    if ($nt) { $btnNotice.Text = 'Show again: ' + [string]$nt.title }
 }
+$btnNotice.Add_Click({ Show-Notice $true })
 $btnCoursePage.Add_Click({
     $code = Get-SelectedCourse
     $url = (Get-SiteUrl) + '/' + $(if ($code) { $code.ToLower() + '/' } else { '' })
@@ -1447,6 +1452,44 @@ $btnGaiaCheck.Add_Click({ Start-GaiaRun $true })
 $btnGaiaRun.Add_Click({ Start-GaiaRun $false })
 $form.Add_FormClosing({ $gaiaTimer.Stop(); foreach ($j in $script:GaiaJobs) { try { $j.PS.Stop() } catch {} } })
 
+# ---- Notice: a pop-up the student must acknowledge ------------------------------
+# content.json "notice": { "default": { "id": "...", "title": "...", "text": [ "paragraph", ... ] }, "CCSE": { ... } }
+# Shown each time Lab Start opens until the student clicks "I understand" (closing it with X does not count).
+# Give the notice a new id to show it again to everyone. Tab 5 has a button to show it again.
+function Get-Notice {
+    $n = @(Get-CourseValue $Content.notice (Get-SelectedCourse)) | Select-Object -First 1
+    if ($n -and $n.id -and $n.text) { return $n }
+    return $null
+}
+function Show-Notice([bool]$Force = $false) {
+    $n = Get-Notice
+    if (-not $n) { return }
+    $ackFile = Join-Path $StateDir ('notice-' + (([string]$n.id) -replace '[^A-Za-z0-9_.-]', '_') + '.txt')
+    if (-not $Force -and (Test-Path $ackFile)) { return }
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = 'Lab Start - please read'
+    $dlg.Size = New-Object System.Drawing.Size(720, 480)
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.Font = $FontBody
+    $dlg.Controls.Add((New-Label ([string]$n.title) 16 12 680 30 $FontTitle))
+    $box = New-Object System.Windows.Forms.TextBox
+    $box.Multiline = $true; $box.ReadOnly = $true; $box.ScrollBars = 'Vertical'
+    $box.Location = New-Object System.Drawing.Point(16, 50); $box.Size = New-Object System.Drawing.Size(672, 330)
+    $box.Font = New-Object System.Drawing.Font('Segoe UI', 11)
+    $box.BackColor = [System.Drawing.SystemColors]::Window
+    $box.Text = (@($n.text) | ForEach-Object { [string]$_ }) -join "`r`n`r`n"
+    $dlg.Controls.Add($box)
+    $ok = New-Button 'I understand' 538 392 150 34
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $dlg.Controls.Add($ok); $dlg.AcceptButton = $ok; $dlg.ActiveControl = $ok
+    $r = $dlg.ShowDialog($form)
+    if ($r -eq [System.Windows.Forms.DialogResult]::OK) {
+        try { Set-Content -Path $ackFile -Value (Get-Date -Format s) -Encoding ASCII } catch {}
+    }
+    $dlg.Dispose()
+}
+
 # ---- Wiring -----------------------------------------------------------------
 function Fill-All { Fill-Courses; Fill-Localise; Fill-Checklist; Fill-Credentials; Fill-Tools; Fill-Notes; Fill-Extras; Fill-Gaia }
 $cbCourse.Add_SelectedIndexChanged({
@@ -1487,6 +1530,7 @@ $form.Add_Shown({
     try { $splitGaia.SplitterDistance = [int]($splitGaia.Width * 0.52) } catch {}
     $form.TopMost = $true; $form.Activate(); $form.TopMost = $false
     Show-LocaliseStatus -Quiet $true
+    Show-Notice
 })
 $form.Add_FormClosed({ $pollTimer.Stop() })
 
